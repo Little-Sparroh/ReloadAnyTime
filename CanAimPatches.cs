@@ -1,13 +1,8 @@
 using System;
 using System.Reflection;
 using HarmonyLib;
-using Pigeon.Movement;
 using UnityEngine;
 
-/// <summary>
-/// Replaces Gun.CanAim so slide/reload/sprint aim rules are consistent and don't
-/// fight vanilla StopSprint / ResumeSprint side effects when those features are enabled.
-/// </summary>
 [HarmonyPatch]
 public static class CanAimPatches
 {
@@ -22,48 +17,45 @@ public static class CanAimPatches
     {
         try
         {
-            Player player = __instance.Player;
+            var player = __instance.Player;
             if (player == null || isAimInputHeldField == null || gunDataField == null)
                 return true;
 
-            bool isAimInputHeld = (bool)isAimInputHeldField.GetValue(__instance);
-            GunData gunData = (GunData)gunDataField.GetValue(__instance);
-            FireConstraints constraints = gunData.fireConstraints;
+            var isAimInputHeld = (bool)isAimInputHeldField.GetValue(__instance);
+            var gunData = (GunData)gunDataField.GetValue(__instance);
+            var constraints = gunData.fireConstraints;
 
-            // Sliding: player override (mod/upgrade) or per-gun constraint, same as vanilla.
-            FireConstraints.ActionFireMode slideMode =
+            var slideMode =
                 player.OverrideCanAimWhileSliding > constraints.canAimWhileSliding
                     ? player.OverrideCanAimWhileSliding
                     : constraints.canAimWhileSliding;
 
-            if (SparrohPlugin.enableCanAimWhileSliding.Value)
+            if (ConfigManager.EnableCanAimWhileSliding.Value)
                 slideMode = FireConstraints.ActionFireMode.CanPerformDuring;
 
-            bool canAimWhileSliding =
+            var canAimWhileSliding =
                 slideMode > FireConstraints.ActionFireMode.CannotPerformDuring || !player.Sliding;
 
-            bool canAimWhileReloading =
+            var canAimWhileReloading =
                 !__instance.Reloading
                 || constraints.canAimWhileReloading
-                || SparrohPlugin.enableCanAimWhileReloading.Value;
+                || ConfigManager.EnableCanAimWhileReloading.Value;
 
-            bool flag = isAimInputHeld
-                        && canAimWhileSliding
-                        && canAimWhileReloading
-                        && !player.IsFireLocked;
+            var flag = isAimInputHeld
+                       && canAimWhileSliding
+                       && canAimWhileReloading
+                       && !player.IsFireLocked;
 
             if (flag)
             {
                 if (player.IsSprinting)
                 {
-                    if (SparrohPlugin.enableCanAimWhileSprinting.Value)
+                    if (ConfigManager.EnableCanAimWhileSprinting.Value)
                     {
-                        // Soft ADS while sprinting: keep sprint, keep aim.
                     }
                     else
                     {
-                        // Vanilla: sprint started after aim press cancels aim; otherwise stop sprint to ADS.
-                        float lastPressedAimTime = lastPressedAimTimeField != null
+                        var lastPressedAimTime = lastPressedAimTimeField != null
                             ? (float)lastPressedAimTimeField.GetValue(__instance)
                             : 0f;
 
@@ -76,10 +68,9 @@ public static class CanAimPatches
             }
             else if (__instance.IsAiming
                      && !__instance.WantsToFire
-                     && !SparrohPlugin.enableCanAimWhileSprinting.Value)
+                     && !ConfigManager.EnableCanAimWhileSprinting.Value)
             {
-                // Vanilla resume-sprint path only when we still cancel sprint to aim.
-                float lastPressedFireTime = lastPressedFireTimeField != null
+                var lastPressedFireTime = lastPressedFireTimeField != null
                     ? (float)lastPressedFireTimeField.GetValue(__instance)
                     : 0f;
 
@@ -92,7 +83,7 @@ public static class CanAimPatches
         }
         catch (Exception ex)
         {
-            SparrohPlugin.Logger.LogError($"Error in CanAim patch: {ex.Message}");
+            AimAnyTimePlugin.Logger.LogError($"Error in CanAim patch: {ex.Message}");
             return true;
         }
     }
